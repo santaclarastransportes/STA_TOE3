@@ -112,36 +112,26 @@ async function lookupPlayer(uid){
   $('nickname').textContent='Consultando...'; $('playerid').textContent='UID: '+uid;
   setLookup('● Consultando','#f4b942');
   const providers=[
-    // Primeiro tenta BR; se não localizar, deixa a API descobrir a região automaticamente.
+    // A API documenta busca automática nas regiões configuradas; tenta primeiro esse modo.
     async signal=>{
-      const url=`https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}&region=br`;
-      const r=await fetch(url,{headers:{Accept:'application/json'},signal,cache:'no-store'});
-      const d=await r.json().catch(()=>({}));
-      if(!r.ok || d.success===false || d.status==='error' || d.error)
-        throw new Error(d.error||d.message||`API principal (BR) HTTP ${r.status}`);
-      const nickname=d.player_nickname||d.nickname||d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.accountBasicInfo?.nickname;
-      if(typeof nickname!=='string'||!nickname.trim()) throw new Error('UID não localizado na região BR');
-      return {nickname:nickname.trim(),region:d.player_region||d.region||d.basicInfo?.region||'BR'};
-    },
-    async signal=>{
-      // Sem parâmetro region, a FWX procura nas regiões configuradas (BR, SAC, US, NA e LATAM).
       const url=`https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}`;
       const r=await fetch(url,{headers:{Accept:'application/json'},signal,cache:'no-store'});
       const d=await r.json().catch(()=>({}));
       if(!r.ok || d.success===false || d.status==='error' || d.error)
-        throw new Error(d.error||d.message||`Busca automática de região HTTP ${r.status}`);
+        throw new Error(d.error||d.message||`Consulta automática HTTP ${r.status}`);
       const nickname=d.player_nickname||d.nickname||d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.accountBasicInfo?.nickname;
       if(typeof nickname!=='string'||!nickname.trim()) throw new Error('UID não localizado nas regiões consultadas');
       return {nickname:nickname.trim(),region:d.player_region||d.region||d.basicInfo?.region||'Região identificada'};
     },
     async signal=>{
-      const url=`https://api2.nftoken.info/get?uid=${encodeURIComponent(uid)}&region=BR`;
+      const url=`https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}&region=br`;
       const r=await fetch(url,{headers:{Accept:'application/json'},signal,cache:'no-store'});
       const d=await r.json().catch(()=>({}));
-      if(!r.ok) throw new Error(d.message||d.error||`API alternativa HTTP ${r.status}`);
-      const nickname=d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.AccountInfo?.AccountName||d.accountInfo?.nickname||d.nickname;
-      if(typeof nickname!=='string'||!nickname.trim()) throw new Error('A API alternativa não retornou nickname');
-      return {nickname:nickname.trim(),region:d.basicInfo?.region||d.region||'BR'};
+      if(!r.ok || d.success===false || d.status==='error' || d.error)
+        throw new Error(d.error||d.message||`Consulta BR HTTP ${r.status}`);
+      const nickname=d.player_nickname||d.nickname||d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.accountBasicInfo?.nickname;
+      if(typeof nickname!=='string'||!nickname.trim()) throw new Error('UID não localizado na região BR');
+      return {nickname:nickname.trim(),region:d.player_region||d.region||d.basicInfo?.region||'BR'};
     }
   ];
   let lastError=null;
@@ -203,8 +193,8 @@ function classifyGift(name, type, collection=''){
   if(/emote|dance|danca|gesto|animacao/.test(t)) return 'Emotes';
   if(/pass|passe|booyah|elite pass|fire pass|incubadora pass/.test(t)) return 'Passes';
   if(/crate|box|caixa|chest|loot|voucher|token|ticket|cubo magico/.test(t)) return 'Caixas';
-  if(/weapon|gun|arma|rifle|shotgun|sniper|pistol|granada|melee|punho|skin de/.test(t) && !/skin de pet/.test(t)) return 'Armas';
-  if(/backpack|mochila|gloo|parede de gel|parachute|paraquedas|vehicle|veiculo|prancha|equipamento/.test(t)) return 'Equipamentos';
+  if(/weapon|gun|arma|rifle|shotgun|sniper|pistol|grenade|granada|melee|punho|fist|katana|bat|parang/.test(t) && !/pet/.test(t)) return 'Armas';
+  if(/backpack|mochila|gloo|parede de gel|parachute|paraquedas|vehicle|veiculo|prancha|equipamento|surfboard|skyboard|glider/.test(t)) return 'Equipamentos';
   if(/avatar|banner|moldura|profile|perfil|cartao|music|musica|voz/.test(t)) return 'Perfil e coleção';
   if(/bundle|outfit|clothing|shirt|pants|shoe|head|mask|facepaint|top|bottom|roupa|calca|camisa|tenis|chapeu|mascara|angelical|conjunto/.test(t)) return 'Roupas e acessórios';
   return 'Outros';
@@ -226,10 +216,19 @@ function normalizeCatalog(raw){
     if(!id||!name||seen.has(id))return null;
     seen.add(id);
     // itemType é o tipo real do item; collectionType é uma coleção separada.
-    return {id,name,type:rawType||'Outros',category:classifyGift(name,rawType,collection),collection:collection||'Sem coleção',rarity,
+    const iconName=clean(x.icon??x.iconName??x.icon_name??'');
+    return {id,name,type:rawType||'Outros',category:classifyGift(name,rawType,collection),collection:collection||'Sem coleção',rarity,iconName,
       image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${encodeURIComponent(id)}.png`,
-      altImage:`https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/public/assets/${encodeURIComponent(id)}.png`};
+      altImage:iconName?`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${encodeURIComponent(iconName)}.png`:'',
+      thirdImage:`https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/public/assets/${encodeURIComponent(id)}.png`};
   }).filter(Boolean);
+}
+
+function nextGiftImage(img){
+  let urls=[];try{urls=JSON.parse(img.dataset.images||'[]')}catch{}
+  const next=Number(img.dataset.imageIndex||0)+1;
+  if(next<urls.length){img.dataset.imageIndex=String(next);img.src=urls[next];return;}
+  img.onerror=null;img.removeAttribute('src');img.alt='Imagem indisponível';img.classList.add('image-missing');
 }
 
 function renderGiftList(){
@@ -239,7 +238,9 @@ function renderGiftList(){
   $('catalogCount').textContent=`${filtered.length.toLocaleString('pt-BR')} itens`;
   $('giftList').innerHTML=filtered.map(x=>{
     const key=x.id+'|'+x.name;
-    return `<label class="gift-option"><img class="gift-thumb" loading="lazy" src="${x.image}" alt="" data-fallback="${x.altImage}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity='.25';this.alt='Imagem indisponível'}"><span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)} • ${escapeHtml(x.type)} • ${escapeHtml(x.collection)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span><input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}></label>`;
+    const images=[x.image,x.altImage,x.thirdImage].filter(Boolean);
+    const imageList=escapeHtml(JSON.stringify(images));
+    return `<label class="gift-option"><img class="gift-thumb" loading="lazy" src="${images[0]||''}" alt="" data-images='${imageList}' data-image-index="0" onerror="nextGiftImage(this)"><span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)} • ${escapeHtml(x.collection)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span><input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}></label>`;
   }).join('')||'<div class="empty">Nenhum item encontrado.</div>';
   $('selectedCount').textContent=selectedGifts.size;
   $('selectedItems').innerHTML=selectedGifts.size?[...selectedGifts.entries()].map(([key,name])=>`<span class="selected-chip">${escapeHtml(name)}<button type="button" data-remove-gift="${escapeHtml(key)}" aria-label="Remover ${escapeHtml(name)}">×</button></span>`).join(''):'<span class="small">Nenhum item selecionado.</span>';
@@ -285,7 +286,7 @@ async function loadGiftCatalog(){
   ];
   const knownIds=new Set(giftCatalog.map(x=>x.id));
   for(const [id,name,type] of angelicalExtras){
-    if(!knownIds.has(id))giftCatalog.push({id,name,type,category:classifyGift(name,type,'Angelical'),collection:'Angelical',rarity:'',image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${id}.png`,altImage:`https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/public/assets/${id}.png`});
+    if(!knownIds.has(id))giftCatalog.push({id,name,type,category:classifyGift(name,type,'Angelical'),collection:'Angelical',rarity:'',image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${id}.png`,altImage:'',thirdImage:`https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/public/assets/${id}.png`});
   }
   const types=MAIN_CATEGORIES.filter(cat=>giftCatalog.some(x=>x.category===cat));
   const collections=[...new Set(giftCatalog.map(x=>x.collection).filter(x=>x&&x!=='Sem coleção'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
