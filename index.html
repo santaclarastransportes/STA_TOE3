@@ -114,24 +114,22 @@ async function lookupPlayer(uid){
   // documentado e devolve o apelido em result.basicInfo.nickname.
   const providers = [
     async () => {
-      const url = `https://freefireapis.lat/GetPlayer?uid=${encodeURIComponent(uid)}&region=BR&formatar=true`;
+      const url = `https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}`;
       const r = await fetch(url, {headers:{'Accept':'application/json'}});
-      if(!r.ok) throw new Error('Consulta BR HTTP '+r.status);
-      const d = await r.json();
-      const nickname = d.result?.basicInfo?.nickname || d.basicInfo?.nickname ||
-        d.player_nickname || d.nickname || d.accountInfo?.nickname;
-      if(!nickname || d.success === false || d.status === 'error')
-        throw new Error(d.message || d.error || 'UID não encontrado');
-      return {nickname, region:d.result?.basicInfo?.region || d.basicInfo?.region || d.player_region || 'BR'};
-    },
-    async () => {
-      const url = `https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}&region=br`;
-      const r = await fetch(url, {headers:{'Accept':'application/json'}});
-      if(!r.ok) throw new Error('Consulta alternativa HTTP '+r.status);
+      if(!r.ok) throw new Error('API principal HTTP '+r.status);
       const d = await r.json();
       const nickname = d.player_nickname || d.nickname || d.basicInfo?.nickname || d.accountInfo?.nickname;
-      if(!nickname || d.success === false) throw new Error(d.error || 'UID não encontrado');
+      if(!nickname || d.success === false) throw new Error(d.error || 'Jogador não encontrado');
       return {nickname, region:d.player_region || d.region || 'BR'};
+    },
+    async () => {
+      const url = `https://freefireapis.lat/GetPlayer?uid=${encodeURIComponent(uid)}&region=BR&formatar=true`;
+      const r = await fetch(url, {headers:{'Accept':'application/json'}});
+      if(!r.ok) throw new Error('API alternativa HTTP '+r.status);
+      const d = await r.json();
+      const nickname = d.result?.basicInfo?.nickname || d.basicInfo?.nickname;
+      if(!nickname || d.success === false) throw new Error(d.message || d.error || 'Jogador não encontrado');
+      return {nickname, region:d.result?.basicInfo?.region || 'BR'};
     }
   ];
 
@@ -163,8 +161,8 @@ async function lookupPlayer(uid){
 
   if(req !== requestNumber) return;
   $('nickname').textContent = 'Não foi possível consultar';
-  $('playerid').textContent = 'Os serviços não responderam. Isso pode ser bloqueio de acesso (CORS), instabilidade da API ou UID inválido.';
-  const reason = lastError?.name==='TypeError' ? 'Bloqueio de rede/CORS' : (lastError?.message || 'Serviços indisponíveis');
+  $('playerid').textContent = 'As duas consultas falharam. Verifique o UID ou a conexão.';
+  const reason = lastError?.message || 'Serviços indisponíveis';
   setLookup('● Falha: '+reason,'#ff7777');
 }
 $('uid').addEventListener('input',()=>{
@@ -199,16 +197,17 @@ function normalizeCatalog(raw){
   let arr=Array.isArray(raw)?raw:(raw.items||raw.data||raw.results||raw.itemList||[]);
   if(!Array.isArray(arr)) return [];
   return arr.map((x,i)=>{
-    const id=String(x.itemID||x.itemId||x.id||x.item_id||x['2']||i).trim();
-    const name=String(x.description||x.name||x.itemName||x.title||x.item_name||x['3']||'').trim();
-    const category=String(x.itemType||x.type||x.category||x.itemTypeName||x.item_type||x['6']||'Outros').replace(/_/g,' ').trim();
-    const rarity=String(x.Rare||x.rarity||x['5']||'').trim();
+    const id=String(x.itemID||x.itemId||x.id||x.item_id||x['2']||i);
+    const iconName=String(x.iconName||x.icon||x.icon_name||x['1']||'').trim();
     return {
-      id,name,category,rarity,
-      image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${encodeURIComponent(id)}.png`,
-      imageFallback:`https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(id)}.webp`
+      name:String(x.name||x.itemName||x.title||x.item_name||x.description||x['3']||'').trim(),
+      category:String(x.type||x.category||x.itemType||x.item_type||x['6']||'Outros').trim(),
+      id,
+      iconName,
+      rarity:String(x.rarity||x.Rare||x['5']||'').trim(),
+      image:`https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(id)}.webp`
     };
-  }).filter(x=>x.name && x.id && x.id!=='undefined');
+  }).filter(x=>x.name && x.id);
 }
 
 function renderGiftList(){
@@ -218,10 +217,10 @@ function renderGiftList(){
   $('catalogCount').textContent=`${filtered.length.toLocaleString('pt-BR')} itens`;
   $('giftList').innerHTML=filtered.slice(0,1500).map(x=>{
     const key=x.id+'|'+x.name;
-    const img1=x.image || '';
-    const img2=x.imageFallback || (x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`);
+    const img1=x.image || (x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`);
+    const img2=x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/ShahGCreator/icon@main/PNG/${encodeURIComponent(x.id)}.png`;
     return `<label class="gift-option">
-      <img class="gift-thumb" loading="lazy" src="${img1 || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 font-size=%2240%22%3E🎁%3C/text%3E%3C/svg%3E'}" alt="" data-fallback="${img2}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 font-size=%2240%22%3E🎁%3C/text%3E%3C/svg%3E'}">
+      <img class="gift-thumb" loading="lazy" src="${img1 || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 font-size=%2240%22%3E🎁%3C/text%3E%3C/svg%3E'}" alt="" data-fallback="${img2}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity='.25';this.alt='Imagem indisponível'}">
       <span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span>
       <input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}>
     </label>`;
@@ -232,28 +231,32 @@ function renderGiftList(){
 }
 
 async function loadGiftCatalog(){
-  $('catalogCount').textContent='Carregando catálogo completo...';
+  $('catalogCount').textContent='Carregando catálogo...';
   const sources=[
-    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/itemData.json',
-    'https://raw.githubusercontent.com/starexxx/FFItems/74c2af66d691776c2452bd72ca0388ba52d7c5fb/assets/itemData.json'
+    'https://starexx.vercel.app/api/data/items',
+    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/itemData.json'
   ];
-  let loaded=false, lastError=null;
+  let lastError=null;
   for(const url of sources){
     try{
-      const response=await fetch(url,{headers:{'Accept':'application/json'},cache:'no-store'});
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),15000);
+      let response;
+      try{response=await fetch(url,{headers:{'Accept':'application/json'},signal:controller.signal,cache:'force-cache'});}
+      finally{clearTimeout(timeout);}
       if(!response.ok) throw new Error('HTTP '+response.status);
       const data=await response.json();
       const list=normalizeCatalog(data);
-      if(!list.length) throw new Error('A base retornou dados sem itens reconhecidos');
+      if(!list.length) throw new Error('Formato de catálogo não reconhecido');
       giftCatalog=list;
-      $('catalogCount').textContent=list.length.toLocaleString('pt-BR')+' itens reais carregados';
-      loaded=true;
+      $('catalogCount').textContent=list.length.toLocaleString('pt-BR')+' itens carregados';
+      lastError=null;
       break;
     }catch(err){lastError=err;}
   }
-  if(!loaded){
-    giftCatalog=fallbackCatalog.map(x=>({...x,image:'',imageFallback:''}));
-    $('catalogCount').textContent='Falha ao carregar catálogo completo • lista básica';
+  if(!giftCatalog.length){
+    giftCatalog=fallbackCatalog.map(x=>({...x,image:''}));
+    $('catalogCount').textContent='Lista básica ('+giftCatalog.length+' itens) • catálogo online indisponível';
   }
   const cats=[...new Set(giftCatalog.map(x=>x.category))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   $('giftCategory').innerHTML='<option value="">Todas as categorias</option>'+cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
