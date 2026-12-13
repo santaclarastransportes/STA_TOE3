@@ -13,9 +13,14 @@
  .catalog-tools{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:11px;color:var(--muted)}
 .catalog-tools select{flex:1;min-width:0;background:#0e0e14;color:#eee;border:1px solid #363642;border-radius:9px;padding:11px}
 .gift-list{height:265px;overflow-y:auto;overscroll-behavior:contain;background:#101017;border:1px solid #363642;border-radius:11px;padding:6px}
-.gift-option{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #ffffff0d;cursor:pointer;font-size:13px}
-.gift-option:last-child{border-bottom:0}.gift-option input{accent-color:var(--gold);width:17px;height:17px;flex-shrink:0}
-.gift-option .item-name{flex:1}.gift-option small{color:var(--muted);font-size:10px}
+.gift-option{display:flex;align-items:center;gap:11px;padding:9px;border:1px solid #ffffff12;border-radius:12px;background:#15151d;cursor:pointer;font-size:13px;min-height:82px}
+.gift-option:last-child{border-bottom:1px solid #ffffff12}.gift-option input{accent-color:var(--gold);width:19px;height:19px;flex-shrink:0}
+.gift-option .item-name{flex:1;min-width:0;font-weight:700;line-height:1.25}
+.gift-option small{color:var(--muted);font-size:10px;display:block;margin-top:5px}
+.gift-option .gift-thumb{width:62px;height:62px;flex:0 0 62px;object-fit:contain;border-radius:10px;background:radial-gradient(circle,#34313b,#1b1b23);padding:4px}
+.gift-option .gift-meta{flex:1;min-width:0}
+.gift-option:has(input:checked){border-color:var(--gold);background:#292216}
+.gift-option input{order:3}
 .selected-wrap{margin-top:12px;padding:12px;background:#101017;border:1px solid #33333e;border-radius:11px}
 .selected-title{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:9px}
 .selected-title b{color:var(--gold)}.selected-items{display:flex;flex-wrap:wrap;gap:7px}
@@ -191,14 +196,20 @@ const fallbackCatalog = [
 function normalizeCatalog(raw){
   let arr=Array.isArray(raw)?raw:(raw.items||raw.data||raw.results||raw.itemList||[]);
   if(!Array.isArray(arr)) return [];
-  return arr.map((x,i)=>({
-    // A API FFItems também entrega os campos como "1"..."6":
-    // 1=ícone, 2=ID, 3=nome, 4=descrição, 5=raridade, 6=tipo.
-    name:String(x.name||x.itemName||x.title||x.item_name||x['3']||'').trim(),
-    category:String(x.type||x.category||x.itemType||x.item_type||x['6']||'Outros').trim(),
-    id:String(x.itemID||x.itemId||x.id||x.item_id||x['2']||i)
-  })).filter(x=>x.name);
+  return arr.map((x,i)=>{
+    const id=String(x.itemID||x.itemId||x.id||x.item_id||x['2']||i);
+    const iconName=String(x.iconName||x.icon||x.icon_name||x['1']||'').trim();
+    return {
+      name:String(x.name||x.itemName||x.title||x.item_name||x.description||x['3']||'').trim(),
+      category:String(x.type||x.category||x.itemType||x.item_type||x['6']||'Outros').trim(),
+      id,
+      iconName,
+      rarity:String(x.rarity||x.Rare||x['5']||'').trim(),
+      image:`https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(id)}.webp`
+    };
+  }).filter(x=>x.name && x.id);
 }
+
 function renderGiftList(){
   const q=$('giftSearch').value.trim().toLocaleLowerCase('pt-BR');
   const cat=$('giftCategory').value;
@@ -206,38 +217,52 @@ function renderGiftList(){
   $('catalogCount').textContent=`${filtered.length.toLocaleString('pt-BR')} itens`;
   $('giftList').innerHTML=filtered.slice(0,1500).map(x=>{
     const key=x.id+'|'+x.name;
-    return `<label class="gift-option"><input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)}</small></label>`;
+    const img1=x.image || (x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`);
+    const img2=x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/ShahGCreator/icon@main/PNG/${encodeURIComponent(x.id)}.png`;
+    return `<label class="gift-option">
+      <img class="gift-thumb" loading="lazy" src="${img1 || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 font-size=%2240%22%3E🎁%3C/text%3E%3C/svg%3E'}" alt="" data-fallback="${img2}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity='.25';this.alt='Imagem indisponível'}">
+      <span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span>
+      <input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}>
+    </label>`;
   }).join('')||'<div class="empty">Nenhum item encontrado.</div>';
   $('selectedCount').textContent=selectedGifts.size;
   $('selectedItems').innerHTML=selectedGifts.size?[...selectedGifts.entries()].map(([key,name])=>`<span class="selected-chip">${escapeHtml(name)}<button type="button" data-remove-gift="${escapeHtml(key)}" aria-label="Remover ${escapeHtml(name)}">×</button></span>`).join(''):'<span class="small">Nenhum item selecionado.</span>';
   $('sendBtn').disabled=!currentPlayer||selectedGifts.size===0;
 }
+
 async function loadGiftCatalog(){
   $('catalogCount').textContent='Carregando catálogo...';
-  try{
-    const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(),12000);
-    let r;
-    try {
-      r=await fetch('https://starexx.vercel.app/api/data/items',{
-        headers:{'Accept':'application/json'},
-        signal:controller.signal
-      });
-    } finally { clearTimeout(timeout); }
-    if(!r.ok) throw new Error('Catálogo externo indisponível (HTTP '+r.status+')');
-    const data=await r.json();
-    const list=normalizeCatalog(data);
-    if(!list.length) throw new Error('A API retornou dados em formato não reconhecido');
-    giftCatalog=list;
-    $('catalogCount').textContent=list.length.toLocaleString('pt-BR')+' itens carregados';
-  }catch(e){
-    giftCatalog=fallbackCatalog;
-    $('catalogCount').textContent='Catálogo online indisponível; lista básica exibida';
+  const sources=[
+    'https://starexx.vercel.app/api/data/items',
+    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/itemData.json'
+  ];
+  let lastError=null;
+  for(const url of sources){
+    try{
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),15000);
+      let response;
+      try{response=await fetch(url,{headers:{'Accept':'application/json'},signal:controller.signal,cache:'force-cache'});}
+      finally{clearTimeout(timeout);}
+      if(!response.ok) throw new Error('HTTP '+response.status);
+      const data=await response.json();
+      const list=normalizeCatalog(data);
+      if(!list.length) throw new Error('Formato de catálogo não reconhecido');
+      giftCatalog=list;
+      $('catalogCount').textContent=list.length.toLocaleString('pt-BR')+' itens carregados';
+      lastError=null;
+      break;
+    }catch(err){lastError=err;}
+  }
+  if(!giftCatalog.length){
+    giftCatalog=fallbackCatalog.map(x=>({...x,image:''}));
+    $('catalogCount').textContent='Lista básica ('+giftCatalog.length+' itens) • catálogo online indisponível';
   }
   const cats=[...new Set(giftCatalog.map(x=>x.category))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   $('giftCategory').innerHTML='<option value="">Todas as categorias</option>'+cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
   renderGiftList();
 }
+
 $('giftSearch').addEventListener('input',renderGiftList);
 $('giftCategory').addEventListener('change',renderGiftList);
 $('giftList').addEventListener('change',e=>{
