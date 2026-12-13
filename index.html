@@ -110,26 +110,29 @@ async function lookupPlayer(uid){
   $('playerid').textContent = 'UID: '+uid;
   setLookup('● Consultando','#f4b942');
 
-  // Tenta dois provedores comunitários. O segundo usa o formato GetPlayer
-  // documentado e devolve o apelido em result.basicInfo.nickname.
+  // O endpoint /api/nick documentado aceita região BR e retorna player_nickname.
   const providers = [
     async () => {
-      const url = `https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}`;
+      const url = `https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}&region=br`;
       const r = await fetch(url, {headers:{'Accept':'application/json'}});
-      if(!r.ok) throw new Error('API principal HTTP '+r.status);
       const d = await r.json();
-      const nickname = d.player_nickname || d.nickname || d.basicInfo?.nickname || d.accountInfo?.nickname;
-      if(!nickname || d.success === false) throw new Error(d.error || 'Jogador não encontrado');
-      return {nickname, region:d.player_region || d.region || 'BR'};
+      if(!r.ok || d.success === false || d.status === 'error')
+        throw new Error(d.error || d.message || 'Jogador não encontrado (API principal)');
+      const nickname = d.player_nickname || d.nickname || d.basicInfo?.nickname ||
+        d.result?.basicInfo?.nickname || d.accountInfo?.nickname ||
+        d.accountBasicInfo?.nickname || d.AccountInfo?.AccountName;
+      if(!nickname) throw new Error('A API não retornou o nickname');
+      return {nickname, region:d.player_region || d.region || d.basicInfo?.region || 'BR'};
     },
     async () => {
-      const url = `https://freefireapis.lat/GetPlayer?uid=${encodeURIComponent(uid)}&region=BR&formatar=true`;
+      const url = `https://api2.nftoken.info/get?uid=${encodeURIComponent(uid)}&region=BR`;
       const r = await fetch(url, {headers:{'Accept':'application/json'}});
       if(!r.ok) throw new Error('API alternativa HTTP '+r.status);
       const d = await r.json();
-      const nickname = d.result?.basicInfo?.nickname || d.basicInfo?.nickname;
-      if(!nickname || d.success === false) throw new Error(d.message || d.error || 'Jogador não encontrado');
-      return {nickname, region:d.result?.basicInfo?.region || 'BR'};
+      const nickname = d.basicInfo?.nickname || d.result?.basicInfo?.nickname ||
+        d.AccountInfo?.AccountName || d.accountInfo?.nickname;
+      if(!nickname) throw new Error(d.message || d.error || 'Jogador não encontrado');
+      return {nickname, region:d.basicInfo?.region || d.region || 'BR'};
     }
   ];
 
@@ -141,7 +144,6 @@ async function lookupPlayer(uid){
       const timeout = setTimeout(()=>controller.abort(),10000);
       let result;
       try {
-        // Passa o signal para limitar cada tentativa.
         result = await Promise.race([
           provider(),
           new Promise((_, reject)=>controller.signal.addEventListener('abort',()=>reject(new Error('Tempo de consulta esgotado')),{once:true}))
@@ -154,16 +156,13 @@ async function lookupPlayer(uid){
       setLookup('● Encontrado','#35c878');
       $('sendBtn').disabled = selectedGifts.size===0;
       return;
-    } catch(err) {
-      lastError = err;
-    }
+    } catch(err) { lastError = err; }
   }
 
   if(req !== requestNumber) return;
   $('nickname').textContent = 'Não foi possível consultar';
-  $('playerid').textContent = 'As duas consultas falharam. Verifique o UID ou a conexão.';
-  const reason = lastError?.message || 'Serviços indisponíveis';
-  setLookup('● Falha: '+reason,'#ff7777');
+  $('playerid').textContent = 'Confira o UID, a região e tente novamente.';
+  setLookup('● Falha: '+(lastError?.message || 'Serviços indisponíveis'),'#ff7777');
 }
 $('uid').addEventListener('input',()=>{
   clearTimeout(lookupTimer);
@@ -194,31 +193,41 @@ const fallbackCatalog = [
 ].map((x,i)=>({name:x[1],category:x[0],id:'manual-'+i}));
 
 function normalizeCatalog(raw){
-  let arr=Array.isArray(raw)?raw:(raw.items||raw.data||raw.results||raw.itemList||[]);
+  // Alguns catálogos vêm como array direto; outros ficam dentro de data/items/result.
+  let arr = Array.isArray(raw) ? raw :
+    (raw?.items || raw?.data || raw?.results || raw?.itemList ||
+     raw?.ItemData || raw?.result?.items || raw?.result?.data || []);
+  if(!Array.isArray(arr) && arr && typeof arr === 'object') arr = Object.values(arr);
   if(!Array.isArray(arr)) return [];
-  return arr.map((x,i)=>{
-    const id=String(x.itemID||x.itemId||x.id||x.item_id||x['2']||i);
-    const iconName=String(x.iconName||x.icon||x.icon_name||x['1']||'').trim();
-    return {
-      name:String(x.name||x.itemName||x.title||x.item_name||x.description||x['3']||'').trim(),
-      category:String(x.type||x.category||x.itemType||x.item_type||x['6']||'Outros').trim(),
-      id,
-      iconName,
-      rarity:String(x.rarity||x.Rare||x['5']||'').trim(),
-      image:`https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(id)}.webp`
-    };
-  }).filter(x=>x.name && x.id);
-}
 
+  const seen = new Set();
+  return arr.map((x,i)=>{
+    if(!x || typeof x !== 'object') return null;
+    const id = String(x.itemID ?? x.itemId ?? x.id ?? x.item_id ?? x.ID ?? x['2'] ?? i).trim();
+    const name = String(x.description ?? x.name ?? x.itemName ?? x.title ??
+      x.item_name ?? x.Name ?? x['3'] ?? '').trim();
+    const category = String(x.itemType ?? x.type ?? x.category ?? x.collectionType ??
+      x.item_type ?? x['6'] ?? 'Outros').replace(/_/g,' ').trim();
+    if(!name || !id || seen.has(id+'|'+name)) return null;
+    seen.add(id+'|'+name);
+    return {
+      name, category, id,
+      iconName:String(x.iconName ?? x.icon ?? x.icon_name ?? x['1'] ?? '').trim(),
+      rarity:String(x.Rare ?? x.rarity ?? x['5'] ?? '').trim(),
+      // O repositório FFItems usa assets/icons/{itemID}.png.
+      image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${encodeURIComponent(id)}.png`
+    };
+  }).filter(Boolean);
+}
 function renderGiftList(){
   const q=$('giftSearch').value.trim().toLocaleLowerCase('pt-BR');
   const cat=$('giftCategory').value;
   const filtered=giftCatalog.filter(x=>(!cat||x.category===cat)&&(!q||x.name.toLocaleLowerCase('pt-BR').includes(q)||x.category.toLocaleLowerCase('pt-BR').includes(q)||x.id.toLowerCase().includes(q)));
   $('catalogCount').textContent=`${filtered.length.toLocaleString('pt-BR')} itens`;
-  $('giftList').innerHTML=filtered.slice(0,1500).map(x=>{
+  $('giftList').innerHTML=filtered.map(x=>{
     const key=x.id+'|'+x.name;
     const img1=x.image || (x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`);
-    const img2=x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/ShahGCreator/icon@main/PNG/${encodeURIComponent(x.id)}.png`;
+    const img2=x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`;
     return `<label class="gift-option">
       <img class="gift-thumb" loading="lazy" src="${img1 || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 font-size=%2240%22%3E🎁%3C/text%3E%3C/svg%3E'}" alt="" data-fallback="${img2}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity='.25';this.alt='Imagem indisponível'}">
       <span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span>
@@ -233,8 +242,9 @@ function renderGiftList(){
 async function loadGiftCatalog(){
   $('catalogCount').textContent='Carregando catálogo...';
   const sources=[
-    'https://starexx.vercel.app/api/data/items',
-    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/itemData.json'
+    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/itemData.json',
+    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/ItemData.json',
+    'https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/data/ItemData.json'
   ];
   let lastError=null;
   for(const url of sources){
