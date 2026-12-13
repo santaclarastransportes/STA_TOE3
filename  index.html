@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101014">
+<title>Painel de Presentes | Free Fire</title>
+<style>
+:root{--bg:#0d0d12;--panel:#17171f;--panel2:#20202a;--gold:#f4b942;--text:#f7f7fb;--muted:#a4a4b2;--green:#35c878;--red:#ff6666}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#3a2811 0,#15131a 36%,var(--bg) 70%);color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100vh}
+.wrap{max-width:900px;margin:auto;padding:24px 16px 50px}.top{text-align:center;margin:10px 0 25px}.logo{width:58px;height:58px;border-radius:18px;background:linear-gradient(135deg,#ffd36b,#b87513);display:grid;place-items:center;color:#17120a;font-size:30px;margin:0 auto 12px;box-shadow:0 8px 30px #f4b94233}.eyebrow{color:var(--gold);font-size:11px;letter-spacing:3px;font-weight:bold}.top h1{font-size:clamp(25px,6vw,36px);margin:8px 0}.top p{color:var(--muted);margin:0;font-size:14px}
+.card{background:linear-gradient(145deg,#1c1c25,#14141b);border:1px solid #ffffff14;border-radius:18px;padding:20px;margin:14px 0;box-shadow:0 12px 35px #0004}.card h2{font-size:17px;margin:0 0 17px}.field{margin:13px 0}.field label{display:block;font-size:12px;color:var(--muted);margin:0 0 8px}.field input{width:100%;padding:14px 13px;background:#0e0e14;border:1px solid #363642;border-radius:10px;color:white;font-size:15px;outline:none}.field input:focus{border-color:var(--gold)}.player{display:flex;align-items:center;gap:12px;padding:13px;background:#101017;border:1px solid #33333e;border-radius:12px;min-height:65px}.avatar{width:40px;height:40px;border-radius:50%;background:#29232a;display:grid;place-items:center;font-size:20px}.player-name{font-weight:bold}.small{font-size:12px;color:var(--muted);margin-top:4px}.status{margin-left:auto;font-size:11px;color:var(--muted);text-align:right}.btn{width:100%;border:0;border-radius:11px;padding:14px;font-weight:bold;font-size:14px;cursor:pointer;background:linear-gradient(135deg,#ffd36b,#e5a329);color:#1b1408;margin-top:10px}.btn:disabled{opacity:.5;cursor:not-allowed}.btn.secondary{background:#292934;color:#eee;border:1px solid #41414c}.hint{font-size:11px;color:var(--muted);line-height:1.5;margin-top:12px}.history-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.count{font-size:12px;color:var(--gold)}.entry{padding:13px 0;border-top:1px solid #ffffff12;display:flex;gap:12px;align-items:center}.entry:first-of-type{border-top:0}.entry-main{flex:1;min-width:0}.entry-main strong{display:block;overflow-wrap:anywhere}.entry-main small{color:var(--muted);display:block;margin-top:4px}.pill{font-size:10px;padding:6px 9px;border-radius:30px;background:#163c2b;color:#6de5a4;white-space:nowrap}.delete{background:none;border:0;color:#aaa;font-size:18px;padding:6px;cursor:pointer}.empty{text-align:center;color:var(--muted);padding:22px 0;font-size:13px}.footer{text-align:center;color:#777;font-size:11px;margin-top:22px}
+ .catalog-tools{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:11px;color:var(--muted)}
+.catalog-tools select{flex:1;min-width:0;background:#0e0e14;color:#eee;border:1px solid #363642;border-radius:9px;padding:11px}
+.gift-list{height:265px;overflow-y:auto;overscroll-behavior:contain;background:#101017;border:1px solid #363642;border-radius:11px;padding:6px}
+.gift-option{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #ffffff0d;cursor:pointer;font-size:13px}
+.gift-option:last-child{border-bottom:0}.gift-option input{accent-color:var(--gold);width:17px;height:17px;flex-shrink:0}
+.gift-option .item-name{flex:1}.gift-option small{color:var(--muted);font-size:10px}
+.selected-wrap{margin-top:12px;padding:12px;background:#101017;border:1px solid #33333e;border-radius:11px}
+.selected-title{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:9px}
+.selected-title b{color:var(--gold)}.selected-items{display:flex;flex-wrap:wrap;gap:7px}
+.selected-chip{background:#352a16;border:1px solid #70501e;color:#ffdb91;padding:6px 9px;border-radius:20px;font-size:11px;display:flex;align-items:center;gap:7px}
+.selected-chip button{border:0;background:none;color:#ffdb91;font-size:15px;padding:0;cursor:pointer}
+@media(min-width:700px){.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid .card{margin:0}.card{padding:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="logo">🎁</div>
+  <div class="eyebrow">FREE FIRE • PAINEL PESSOAL</div>
+  <h1>Central de Presentes</h1>
+  <p>Consulte o jogador e registre seus envios.</p>
+</header>
+
+<div class="grid">
+<section class="card">
+  <h2>① Identificar jogador</h2>
+  <div class="field">
+    <label for="uid">ID / UID do Free Fire</label>
+    <input id="uid" inputmode="numeric" autocomplete="off" placeholder="Digite o ID do jogador" maxlength="15">
+  </div>
+  <div class="player" aria-live="polite">
+    <div class="avatar">👤</div>
+    <div style="flex:1;min-width:0">
+      <div class="player-name" id="nickname">Aguardando ID</div>
+      <div class="small" id="playerid">O nome aparecerá aqui</div>
+    </div>
+    <div class="status" id="lookupStatus">● Aguardando</div>
+  </div>
+  <div class="hint">A consulta começa automaticamente quando você digitar um ID válido. Região configurada: Brasil (BR).</div>
+</section>
+
+<section class="card">
+  <h2>② Registrar presente</h2>
+  <div class="field">
+    <label for="giftSearch">Selecione um ou mais itens do Free Fire</label>
+    <input id="giftSearch" autocomplete="off" placeholder="Pesquisar item pelo nome...">
+  </div>
+  <div class="catalog-tools">
+    <select id="giftCategory" aria-label="Filtrar categoria">
+      <option value="">Todas as categorias</option>
+    </select>
+    <span id="catalogCount">Carregando catálogo...</span>
+  </div>
+  <div id="giftList" class="gift-list" aria-label="Lista de itens disponíveis"></div>
+  <div class="selected-wrap">
+    <div class="selected-title">Itens selecionados <b id="selectedCount">0</b></div>
+    <div id="selectedItems" class="selected-items"><span class="small">Nenhum item selecionado.</span></div>
+  </div>
+  <div class="field">
+    <label for="notes">Observação (opcional)</label>
+    <input id="notes" autocomplete="off" placeholder="Ex.: presente de aniversário">
+  </div>
+  <button class="btn" id="sendBtn" disabled>✓ MARCAR COMO ENVIADO</button>
+  <div class="hint">Este botão registra que você já fez o envio dentro do jogo. O site não envia itens diretamente à Garena.</div>
+</section>
+</div>
+
+<section class="card">
+  <div class="history-head"><h2 style="margin:0">Histórico de envios</h2><span class="count" id="count">0 registros</span></div>
+  <div id="history"><div class="empty">Nenhum presente registrado ainda.</div></div>
+  <button class="btn secondary" id="exportBtn">⇩ Exportar histórico (CSV)</button>
+</section>
+<div class="footer">Os registros ficam salvos neste navegador/dispositivo.</div>
+</div>
+<script>
+// Consulta comunitária de nickname. Serviço externo não oficial; pode mudar ou ficar indisponível.
+const API_BASE = 'https://freefirefwx-beta.squareweb.app/api/nick';
+const $ = id => document.getElementById(id);
+let currentPlayer = null, lookupTimer = null, requestNumber = 0;
+let giftCatalog = [], selectedGifts = new Map();
+const storageKey = 'ff_gift_history_v1';
+
+function setLookup(message, color='') { $('lookupStatus').textContent = message; $('lookupStatus').style.color = color || '#aaa'; }
+function getHistory(){ try{return JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{return []} }
+function saveHistory(items){localStorage.setItem(storageKey,JSON.stringify(items));renderHistory()}
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+async function lookupPlayer(uid){
+  const req = ++requestNumber;
+  currentPlayer = null; $('sendBtn').disabled = true;
+  $('nickname').textContent = 'Consultando...'; $('playerid').textContent = 'UID: '+uid;
+  setLookup('● Consultando','#f4b942');
+  try{
+    const url = `${API_BASE}?id=${encodeURIComponent(uid)}&region=br`;
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),12000);
+    let response;
+    try {
+      response = await fetch(url,{headers:{'Accept':'application/json'},signal:controller.signal});
+    } finally { clearTimeout(timeout); }
+    if(!response.ok) throw new Error('Serviço respondeu HTTP '+response.status);
+    const data = await response.json();
+    if(req !== requestNumber) return;
+    const name = data.player_nickname || data.nickname || data.basicInfo?.nickname || data.accountInfo?.nickname;
+    if(!name || data.success === false) throw new Error('Jogador não encontrado pela consulta.');
+    currentPlayer = {uid, nickname:name};
+    $('nickname').textContent = name;
+    $('playerid').textContent = 'UID: '+uid+' • Região: '+(data.player_region || data.region || 'BR');
+    setLookup('● Encontrado','#35c878');
+    $('sendBtn').disabled = false;
+  }catch(err){
+    if(req !== requestNumber) return;
+    $('nickname').textContent = 'Não foi possível consultar';
+    $('playerid').textContent = 'Confira o ID ou tente novamente mais tarde.';
+    setLookup('● Falha na consulta','#ff7777');
+  }
+}
+
+$('uid').addEventListener('input',()=>{
+  clearTimeout(lookupTimer);
+  const uid = $('uid').value.trim();
+  currentPlayer = null; $('sendBtn').disabled = true;
+  if(!uid){$('nickname').textContent='Aguardando ID';$('playerid').textContent='O nome aparecerá aqui';setLookup('● Aguardando');return}
+  if(!/^\d{5,15}$/.test(uid)){$('nickname').textContent='ID inválido';$('playerid').textContent='Digite de 5 a 15 números.';setLookup('● ID inválido','#ff7777');return}
+  lookupTimer = setTimeout(()=>lookupPlayer(uid),650);
+});
+
+$('sendBtn').addEventListener('click',()=>{
+  if(!currentPlayer || selectedGifts.size===0) return;
+  const items=getHistory();
+  items.unshift({id:Date.now(),uid:currentPlayer.uid,nickname:currentPlayer.nickname,gift:Array.from(selectedGifts.values()).join(', '),notes:$('notes').value.trim(),date:new Date().toLocaleString('pt-BR'),status:'Enviado'});
+  saveHistory(items);
+  selectedGifts.clear();renderGiftList();$('notes').value='';
+  alert('Envio registrado no histórico!');
+});
+
+const fallbackCatalog = [
+ ['Pacotes e roupas','Pacote Angelical'],['Pacotes e roupas','Pacote de conjunto'],['Pacotes e roupas','Calça Angelical'],['Pacotes e roupas','Camisa'],['Pacotes e roupas','Calça'],['Pacotes e roupas','Tênis'],['Pacotes e roupas','Chapéu'],['Pacotes e roupas','Máscara'],['Pacotes e roupas','Óculos'],['Pacotes e roupas','Pintura facial'],
+ ['Armas e skins','Skin de arma'],['Armas e skins','Skin de MP40'],['Armas e skins','Skin de M1887'],['Armas e skins','Skin de AK'],['Armas e skins','Skin de SCAR'],['Armas e skins','Skin de AWM'],['Armas e skins','Skin de UMP'],['Armas e skins','Skin de XM8'],['Armas e skins','Skin de Groza'],['Armas e skins','Skin de pistola'],['Armas e skins','Skin de punho'],['Armas e skins','Skin de granada'],
+ ['Emotes e animações','Emote'],['Emotes e animações','Super emote'],['Emotes e animações','Animação de entrada'],['Emotes e animações','Animação de vitória'],
+ ['Personagens e pets','Personagem'],['Personagens e pets','Pet'],['Personagens e pets','Skin de pet'],['Personagens e pets','Habilidade de pet'],
+ ['Equipamentos','Mochila'],['Equipamentos','Parede de gel'],['Equipamentos','Paraquedas'],['Equipamentos','Prancha'],['Equipamentos','Asa-delta'],['Equipamentos','Skin de veículo'],
+ ['Perfil e coleção','Avatar'],['Perfil e coleção','Moldura de avatar'],['Perfil e coleção','Banner'],['Perfil e coleção','Cartão de batalha'],['Perfil e coleção','Pin de perfil'],['Perfil e coleção','Música'],['Perfil e coleção','Pacote de voz'],
+ ['Caixas e tokens','Caixa de loot'],['Caixas e tokens','Caixa de arma'],['Caixas e tokens','Caixa de escolha'],['Caixas e tokens','Voucher'],['Caixas e tokens','Token de troca'],['Caixas e tokens','Ticket Royale']
+].map((x,i)=>({name:x[1],category:x[0],id:'manual-'+i}));
+
+function normalizeCatalog(raw){
+  let arr=Array.isArray(raw)?raw:(raw.items||raw.data||raw.results||raw.itemList||[]);
+  if(!Array.isArray(arr)) return [];
+  return arr.map((x,i)=>({
+    // A API FFItems também entrega os campos como "1"..."6":
+    // 1=ícone, 2=ID, 3=nome, 4=descrição, 5=raridade, 6=tipo.
+    name:String(x.name||x.itemName||x.title||x.item_name||x['3']||'').trim(),
+    category:String(x.type||x.category||x.itemType||x.item_type||x['6']||'Outros').trim(),
+    id:String(x.itemID||x.itemId||x.id||x.item_id||x['2']||i)
+  })).filter(x=>x.name);
+}
+function renderGiftList(){
+  const q=$('giftSearch').value.trim().toLocaleLowerCase('pt-BR');
+  const cat=$('giftCategory').value;
+  const filtered=giftCatalog.filter(x=>(!cat||x.category===cat)&&(!q||x.name.toLocaleLowerCase('pt-BR').includes(q)||x.category.toLocaleLowerCase('pt-BR').includes(q)||x.id.toLowerCase().includes(q)));
+  $('catalogCount').textContent=`${filtered.length.toLocaleString('pt-BR')} itens`;
+  $('giftList').innerHTML=filtered.slice(0,1500).map(x=>{
+    const key=x.id+'|'+x.name;
+    return `<label class="gift-option"><input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)}</small></label>`;
+  }).join('')||'<div class="empty">Nenhum item encontrado.</div>';
+  $('selectedCount').textContent=selectedGifts.size;
+  $('selectedItems').innerHTML=selectedGifts.size?[...selectedGifts.entries()].map(([key,name])=>`<span class="selected-chip">${escapeHtml(name)}<button type="button" data-remove-gift="${escapeHtml(key)}" aria-label="Remover ${escapeHtml(name)}">×</button></span>`).join(''):'<span class="small">Nenhum item selecionado.</span>';
+  $('sendBtn').disabled=!currentPlayer||selectedGifts.size===0;
+}
+async function loadGiftCatalog(){
+  $('catalogCount').textContent='Carregando catálogo...';
+  try{
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),12000);
+    let r;
+    try {
+      r=await fetch('https://starexx.vercel.app/api/data/items',{
+        headers:{'Accept':'application/json'},
+        signal:controller.signal
+      });
+    } finally { clearTimeout(timeout); }
+    if(!r.ok) throw new Error('Catálogo externo indisponível (HTTP '+r.status+')');
+    const data=await r.json();
+    const list=normalizeCatalog(data);
+    if(!list.length) throw new Error('A API retornou dados em formato não reconhecido');
+    giftCatalog=list;
+    $('catalogCount').textContent=list.length.toLocaleString('pt-BR')+' itens carregados';
+  }catch(e){
+    giftCatalog=fallbackCatalog;
+    $('catalogCount').textContent='Catálogo online indisponível; lista básica exibida';
+  }
+  const cats=[...new Set(giftCatalog.map(x=>x.category))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  $('giftCategory').innerHTML='<option value="">Todas as categorias</option>'+cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  renderGiftList();
+}
+$('giftSearch').addEventListener('input',renderGiftList);
+$('giftCategory').addEventListener('change',renderGiftList);
+$('giftList').addEventListener('change',e=>{
+  const cb=e.target.closest('input[data-gift-key]');if(!cb)return;
+  const item=giftCatalog.find(x=>x.id+'|'+x.name===cb.dataset.giftKey);
+  if(!item)return;
+  if(cb.checked)selectedGifts.set(cb.dataset.giftKey,item.name);else selectedGifts.delete(cb.dataset.giftKey);
+  renderGiftList();
+});
+$('selectedItems').addEventListener('click',e=>{
+  const b=e.target.closest('[data-remove-gift]');if(!b)return;
+  selectedGifts.delete(b.dataset.removeGift);renderGiftList();
+});
+
+function renderHistory(){
+  const items=getHistory(); $('count').textContent=items.length+' registro'+(items.length===1?'':'s');
+  if(!items.length){$('history').innerHTML='<div class="empty">Nenhum presente registrado ainda.</div>';return}
+  $('history').innerHTML=items.map(item=>`<div class="entry"><div class="avatar">🎁</div><div class="entry-main"><strong>${escapeHtml(item.nickname)}</strong><small>ID ${escapeHtml(item.uid)} • ${escapeHtml(item.gift)}${item.notes?' • '+escapeHtml(item.notes):''}<br>${escapeHtml(item.date)}</small></div><span class="pill">✓ Enviado</span><button class="delete" title="Excluir registro" aria-label="Excluir registro" data-delete="${item.id}">×</button></div>`).join('');
+}
+$('history').addEventListener('click',e=>{const b=e.target.closest('[data-delete]');if(!b)return;if(confirm('Excluir este registro?'))saveHistory(getHistory().filter(x=>String(x.id)!==b.dataset.delete))});
+$('exportBtn').addEventListener('click',()=>{
+ const items=getHistory();if(!items.length){alert('Não há registros para exportar.');return}
+ const rows=[['ID','Jogador','Presente','Observação','Data','Status'],...items.map(x=>[x.uid,x.nickname,x.gift,x.notes,x.date,x.status])];
+ const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);a.download='historico-presentes-free-fire.csv';a.click();URL.revokeObjectURL(a.href);
+});
+renderHistory();
+loadGiftCatalog();
+</script>
+</body>
+</html>
