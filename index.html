@@ -53,7 +53,7 @@
     </div>
     <div class="status" id="lookupStatus">● Aguardando</div>
   </div>
-  <div class="hint">A consulta começa automaticamente quando você digitar um ID válido. Região configurada: Brasil (BR).</div>
+  <div class="hint">A consulta começa automaticamente quando você digitar um ID válido. Primeiro consulta Brasil (BR); se necessário, tenta identificar a região automaticamente.</div>
 </section>
 
 <section class="card">
@@ -66,8 +66,12 @@
     <select id="giftCategory" aria-label="Filtrar categoria">
       <option value="">Todas as categorias</option>
     </select>
+    <select id="giftCollection" aria-label="Filtrar coleção">
+      <option value="">Todas as coleções</option>
+    </select>
     <span id="catalogCount">Carregando catálogo...</span>
   </div>
+  <button class="btn secondary" type="button" id="angelicalBtn">✦ Mostrar todos os itens Angelicais</button>
   <div id="giftList" class="gift-list" aria-label="Lista de itens disponíveis"></div>
   <div class="selected-wrap">
     <div class="selected-title">Itens selecionados <b id="selectedCount">0</b></div>
@@ -103,66 +107,63 @@ function saveHistory(items){localStorage.setItem(storageKey,JSON.stringify(items
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
 async function lookupPlayer(uid){
-  const req = ++requestNumber;
-  currentPlayer = null;
-  $('sendBtn').disabled = true;
-  $('nickname').textContent = 'Consultando...';
-  $('playerid').textContent = 'UID: '+uid;
+  const req=++requestNumber;
+  currentPlayer=null; $('sendBtn').disabled=true;
+  $('nickname').textContent='Consultando...'; $('playerid').textContent='UID: '+uid;
   setLookup('● Consultando','#f4b942');
-
-  // O endpoint /api/nick documentado aceita região BR e retorna player_nickname.
-  const providers = [
-    async () => {
-      const url = `https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}&region=br`;
-      const r = await fetch(url, {headers:{'Accept':'application/json'}});
-      const d = await r.json();
-      if(!r.ok || d.success === false || d.status === 'error')
-        throw new Error(d.error || d.message || 'Jogador não encontrado (API principal)');
-      const nickname = d.player_nickname || d.nickname || d.basicInfo?.nickname ||
-        d.result?.basicInfo?.nickname || d.accountInfo?.nickname ||
-        d.accountBasicInfo?.nickname || d.AccountInfo?.AccountName;
-      if(!nickname) throw new Error('A API não retornou o nickname');
-      return {nickname, region:d.player_region || d.region || d.basicInfo?.region || 'BR'};
+  const providers=[
+    // Primeiro tenta BR; se não localizar, deixa a API descobrir a região automaticamente.
+    async signal=>{
+      const url=`https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}&region=br`;
+      const r=await fetch(url,{headers:{Accept:'application/json'},signal,cache:'no-store'});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok || d.success===false || d.status==='error' || d.error)
+        throw new Error(d.error||d.message||`API principal (BR) HTTP ${r.status}`);
+      const nickname=d.player_nickname||d.nickname||d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.accountBasicInfo?.nickname;
+      if(typeof nickname!=='string'||!nickname.trim()) throw new Error('UID não localizado na região BR');
+      return {nickname:nickname.trim(),region:d.player_region||d.region||d.basicInfo?.region||'BR'};
     },
-    async () => {
-      const url = `https://api2.nftoken.info/get?uid=${encodeURIComponent(uid)}&region=BR`;
-      const r = await fetch(url, {headers:{'Accept':'application/json'}});
-      if(!r.ok) throw new Error('API alternativa HTTP '+r.status);
-      const d = await r.json();
-      const nickname = d.basicInfo?.nickname || d.result?.basicInfo?.nickname ||
-        d.AccountInfo?.AccountName || d.accountInfo?.nickname;
-      if(!nickname) throw new Error(d.message || d.error || 'Jogador não encontrado');
-      return {nickname, region:d.basicInfo?.region || d.region || 'BR'};
+    async signal=>{
+      // Sem parâmetro region, a FWX procura nas regiões configuradas (BR, SAC, US, NA e LATAM).
+      const url=`https://freefirefwx-beta.squareweb.app/api/nick?id=${encodeURIComponent(uid)}`;
+      const r=await fetch(url,{headers:{Accept:'application/json'},signal,cache:'no-store'});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok || d.success===false || d.status==='error' || d.error)
+        throw new Error(d.error||d.message||`Busca automática de região HTTP ${r.status}`);
+      const nickname=d.player_nickname||d.nickname||d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.accountBasicInfo?.nickname;
+      if(typeof nickname!=='string'||!nickname.trim()) throw new Error('UID não localizado nas regiões consultadas');
+      return {nickname:nickname.trim(),region:d.player_region||d.region||d.basicInfo?.region||'Região identificada'};
+    },
+    async signal=>{
+      const url=`https://api2.nftoken.info/get?uid=${encodeURIComponent(uid)}&region=BR`;
+      const r=await fetch(url,{headers:{Accept:'application/json'},signal,cache:'no-store'});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.message||d.error||`API alternativa HTTP ${r.status}`);
+      const nickname=d.basicInfo?.nickname||d.result?.basicInfo?.nickname||d.AccountInfo?.AccountName||d.accountInfo?.nickname||d.nickname;
+      if(typeof nickname!=='string'||!nickname.trim()) throw new Error('A API alternativa não retornou nickname');
+      return {nickname:nickname.trim(),region:d.basicInfo?.region||d.region||'BR'};
     }
   ];
-
-  let lastError = null;
-  for (const provider of providers) {
-    if(req !== requestNumber) return;
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(()=>controller.abort(),10000);
-      let result;
-      try {
-        result = await Promise.race([
-          provider(),
-          new Promise((_, reject)=>controller.signal.addEventListener('abort',()=>reject(new Error('Tempo de consulta esgotado')),{once:true}))
-        ]);
-      } finally { clearTimeout(timeout); }
-      if(req !== requestNumber) return;
-      currentPlayer = {uid, nickname:result.nickname};
-      $('nickname').textContent = result.nickname;
-      $('playerid').textContent = 'UID: '+uid+' • Região: '+result.region;
-      setLookup('● Encontrado','#35c878');
-      $('sendBtn').disabled = selectedGifts.size===0;
+  let lastError=null;
+  for(const provider of providers){
+    if(req!==requestNumber)return;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const result=await provider(controller.signal);
+      clearTimeout(timer);
+      if(req!==requestNumber)return;
+      currentPlayer={uid,nickname:result.nickname};
+      $('nickname').textContent=result.nickname;
+      $('playerid').textContent='UID: '+uid+' • Região: '+result.region;
+      setLookup('● Encontrado','#35c878'); $('sendBtn').disabled=selectedGifts.size===0;
       return;
-    } catch(err) { lastError = err; }
+    }catch(err){clearTimeout(timer);lastError=err;}
   }
-
-  if(req !== requestNumber) return;
-  $('nickname').textContent = 'Não foi possível consultar';
-  $('playerid').textContent = 'Confira o UID, a região e tente novamente.';
-  setLookup('● Falha: '+(lastError?.message || 'Serviços indisponíveis'),'#ff7777');
+  if(req!==requestNumber)return;
+  $('nickname').textContent='Não foi possível consultar';
+  $('playerid').textContent='Confira o UID e tente novamente mais tarde.';
+  setLookup('● Falha: '+(lastError?.name==='AbortError'?'Tempo esgotado':lastError?.message||'APIs indisponíveis'),'#ff7777');
 }
 $('uid').addEventListener('input',()=>{
   clearTimeout(lookupTimer);
@@ -183,6 +184,7 @@ $('sendBtn').addEventListener('click',()=>{
 });
 
 const fallbackCatalog = [
+ ['Diamantes e ouro','Diamantes'],['Diamantes e ouro','Ouro'],
  ['Pacotes e roupas','Pacote Angelical'],['Pacotes e roupas','Pacote de conjunto'],['Pacotes e roupas','Calça Angelical'],['Pacotes e roupas','Camisa'],['Pacotes e roupas','Calça'],['Pacotes e roupas','Tênis'],['Pacotes e roupas','Chapéu'],['Pacotes e roupas','Máscara'],['Pacotes e roupas','Óculos'],['Pacotes e roupas','Pintura facial'],
  ['Armas e skins','Skin de arma'],['Armas e skins','Skin de MP40'],['Armas e skins','Skin de M1887'],['Armas e skins','Skin de AK'],['Armas e skins','Skin de SCAR'],['Armas e skins','Skin de AWM'],['Armas e skins','Skin de UMP'],['Armas e skins','Skin de XM8'],['Armas e skins','Skin de Groza'],['Armas e skins','Skin de pistola'],['Armas e skins','Skin de punho'],['Armas e skins','Skin de granada'],
  ['Emotes e animações','Emote'],['Emotes e animações','Super emote'],['Emotes e animações','Animação de entrada'],['Emotes e animações','Animação de vitória'],
@@ -192,47 +194,52 @@ const fallbackCatalog = [
  ['Caixas e tokens','Caixa de loot'],['Caixas e tokens','Caixa de arma'],['Caixas e tokens','Caixa de escolha'],['Caixas e tokens','Voucher'],['Caixas e tokens','Token de troca'],['Caixas e tokens','Ticket Royale']
 ].map((x,i)=>({name:x[1],category:x[0],id:'manual-'+i}));
 
-function normalizeCatalog(raw){
-  // Alguns catálogos vêm como array direto; outros ficam dentro de data/items/result.
-  let arr = Array.isArray(raw) ? raw :
-    (raw?.items || raw?.data || raw?.results || raw?.itemList ||
-     raw?.ItemData || raw?.result?.items || raw?.result?.data || []);
-  if(!Array.isArray(arr) && arr && typeof arr === 'object') arr = Object.values(arr);
-  if(!Array.isArray(arr)) return [];
+const MAIN_CATEGORIES = ['Armas','Personagens','Pets','Passes','Caixas','Emotes','Diamantes e ouro','Roupas e acessórios','Equipamentos','Perfil e coleção','Outros'];
+function classifyGift(name, type, collection=''){
+  const t=(type+' '+name+' '+collection).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(/diamond|diamante|gold|ouro|coin|moeda|currency/.test(t)) return 'Diamantes e ouro';
+  if(/pet|mascote/.test(t)) return 'Pets';
+  if(/character|personagem|heroi|hero/.test(t)) return 'Personagens';
+  if(/emote|dance|danca|gesto|animacao/.test(t)) return 'Emotes';
+  if(/pass|passe|booyah|elite pass|fire pass|incubadora pass/.test(t)) return 'Passes';
+  if(/crate|box|caixa|chest|loot|voucher|token|ticket|cubo magico/.test(t)) return 'Caixas';
+  if(/weapon|gun|arma|rifle|shotgun|sniper|pistol|granada|melee|punho|skin de/.test(t) && !/skin de pet/.test(t)) return 'Armas';
+  if(/backpack|mochila|gloo|parede de gel|parachute|paraquedas|vehicle|veiculo|prancha|equipamento/.test(t)) return 'Equipamentos';
+  if(/avatar|banner|moldura|profile|perfil|cartao|music|musica|voz/.test(t)) return 'Perfil e coleção';
+  if(/bundle|outfit|clothing|shirt|pants|shoe|head|mask|facepaint|top|bottom|roupa|calca|camisa|tenis|chapeu|mascara|angelical|conjunto/.test(t)) return 'Roupas e acessórios';
+  return 'Outros';
+}
 
-  const seen = new Set();
+function normalizeCatalog(raw){
+  let arr=Array.isArray(raw)?raw:(raw?.items||raw?.data||raw?.results||raw?.itemList||raw?.ItemData||raw?.result?.items||[]);
+  if(!Array.isArray(arr)&&arr&&typeof arr==='object')arr=Object.values(arr);
+  if(!Array.isArray(arr))return [];
+  const clean=v=>String(v??'').replace(/_/g,' ').trim();
+  const seen=new Set();
   return arr.map((x,i)=>{
-    if(!x || typeof x !== 'object') return null;
-    const id = String(x.itemID ?? x.itemId ?? x.id ?? x.item_id ?? x.ID ?? x['2'] ?? i).trim();
-    const name = String(x.description ?? x.name ?? x.itemName ?? x.title ??
-      x.item_name ?? x.Name ?? x['3'] ?? '').trim();
-    const category = String(x.itemType ?? x.type ?? x.category ?? x.collectionType ??
-      x.item_type ?? x['6'] ?? 'Outros').replace(/_/g,' ').trim();
-    if(!name || !id || seen.has(id+'|'+name)) return null;
-    seen.add(id+'|'+name);
-    return {
-      name, category, id,
-      iconName:String(x.iconName ?? x.icon ?? x.icon_name ?? x['1'] ?? '').trim(),
-      rarity:String(x.Rare ?? x.rarity ?? x['5'] ?? '').trim(),
-      // O repositório FFItems usa assets/icons/{itemID}.png.
-      image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${encodeURIComponent(id)}.png`
-    };
+    if(!x||typeof x!=='object')return null;
+    const id=clean(x.itemID??x.itemId??x.id??x.item_id??x['2']??i);
+    const name=clean(x.description??x.name??x.itemName??x.title??x.item_name??x['3']);
+    const rawType=clean(x.itemType??x.type??x.item_type??x['6']);
+    const collection=clean(x.collectionType??x.collection??x.collection_type);
+    const rarity=clean(x.Rare??x.rarity??x['5']);
+    if(!id||!name||seen.has(id))return null;
+    seen.add(id);
+    // itemType é o tipo real do item; collectionType é uma coleção separada.
+    return {id,name,type:rawType||'Outros',category:classifyGift(name,rawType,collection),collection:collection||'Sem coleção',rarity,
+      image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${encodeURIComponent(id)}.png`,
+      altImage:`https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/public/assets/${encodeURIComponent(id)}.png`};
   }).filter(Boolean);
 }
+
 function renderGiftList(){
   const q=$('giftSearch').value.trim().toLocaleLowerCase('pt-BR');
-  const cat=$('giftCategory').value;
-  const filtered=giftCatalog.filter(x=>(!cat||x.category===cat)&&(!q||x.name.toLocaleLowerCase('pt-BR').includes(q)||x.category.toLocaleLowerCase('pt-BR').includes(q)||x.id.toLowerCase().includes(q)));
+  const category=$('giftCategory').value, collection=$('giftCollection').value;
+  const filtered=giftCatalog.filter(x=>(!category||x.category===category)&&(!collection||x.collection===collection)&&(!q||x.name.toLocaleLowerCase('pt-BR').includes(q)||x.type.toLocaleLowerCase('pt-BR').includes(q)||x.category.toLocaleLowerCase('pt-BR').includes(q)||x.collection.toLocaleLowerCase('pt-BR').includes(q)||x.id.toLowerCase().includes(q)));
   $('catalogCount').textContent=`${filtered.length.toLocaleString('pt-BR')} itens`;
   $('giftList').innerHTML=filtered.map(x=>{
     const key=x.id+'|'+x.name;
-    const img1=x.image || (x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`);
-    const img2=x.id.startsWith('manual-') ? '' : `https://cdn.jsdelivr.net/gh/AfnanTawsif/ff-catalog@main/Item-icons/${encodeURIComponent(x.id)}.webp`;
-    return `<label class="gift-option">
-      <img class="gift-thumb" loading="lazy" src="${img1 || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ctext x=%2250%25%22 y=%2255%25%22 text-anchor=%22middle%22 font-size=%2240%22%3E🎁%3C/text%3E%3C/svg%3E'}" alt="" data-fallback="${img2}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity='.25';this.alt='Imagem indisponível'}">
-      <span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span>
-      <input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}>
-    </label>`;
+    return `<label class="gift-option"><img class="gift-thumb" loading="lazy" src="${x.image}" alt="" data-fallback="${x.altImage}" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback=''}else{this.style.opacity='.25';this.alt='Imagem indisponível'}"><span class="gift-meta"><span class="item-name">${escapeHtml(x.name)}</span><small>${escapeHtml(x.category)} • ${escapeHtml(x.type)} • ${escapeHtml(x.collection)}${x.rarity?' • '+escapeHtml(x.rarity):''}</small></span><input type="checkbox" data-gift-key="${escapeHtml(key)}" ${selectedGifts.has(key)?'checked':''}></label>`;
   }).join('')||'<div class="empty">Nenhum item encontrado.</div>';
   $('selectedCount').textContent=selectedGifts.size;
   $('selectedItems').innerHTML=selectedGifts.size?[...selectedGifts.entries()].map(([key,name])=>`<span class="selected-chip">${escapeHtml(name)}<button type="button" data-remove-gift="${escapeHtml(key)}" aria-label="Remover ${escapeHtml(name)}">×</button></span>`).join(''):'<span class="small">Nenhum item selecionado.</span>';
@@ -240,41 +247,57 @@ function renderGiftList(){
 }
 
 async function loadGiftCatalog(){
-  $('catalogCount').textContent='Carregando catálogo...';
+  $('catalogCount').textContent='Carregando catálogo oficial da comunidade...';
   const sources=[
     'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/itemData.json',
-    'https://raw.githubusercontent.com/starexxx/FFItems/main/assets/ItemData.json',
     'https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/data/ItemData.json'
   ];
   let lastError=null;
   for(const url of sources){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
     try{
-      const controller=new AbortController();
-      const timeout=setTimeout(()=>controller.abort(),15000);
-      let response;
-      try{response=await fetch(url,{headers:{'Accept':'application/json'},signal:controller.signal,cache:'force-cache'});}
-      finally{clearTimeout(timeout);}
-      if(!response.ok) throw new Error('HTTP '+response.status);
+      const response=await fetch(url,{headers:{Accept:'application/json'},signal:controller.signal,cache:'no-store'});
+      if(!response.ok)throw new Error('HTTP '+response.status);
       const data=await response.json();
       const list=normalizeCatalog(data);
-      if(!list.length) throw new Error('Formato de catálogo não reconhecido');
+      if(!list.length)throw new Error('O arquivo não contém itens reconhecíveis');
       giftCatalog=list;
       $('catalogCount').textContent=list.length.toLocaleString('pt-BR')+' itens carregados';
-      lastError=null;
-      break;
-    }catch(err){lastError=err;}
+      lastError=null;break;
+    }catch(err){lastError=err;}finally{clearTimeout(timer);}
   }
   if(!giftCatalog.length){
-    giftCatalog=fallbackCatalog.map(x=>({...x,image:''}));
-    $('catalogCount').textContent='Lista básica ('+giftCatalog.length+' itens) • catálogo online indisponível';
+    giftCatalog=fallbackCatalog.map((x,i)=>({id:x.id,name:x.name,type:x.name,category:x.category,collection:'Lista básica',rarity:'',image:'',altImage:''}));
+    $('catalogCount').textContent='Catálogo online indisponível — lista reduzida ('+giftCatalog.length+')';
   }
-  const cats=[...new Set(giftCatalog.map(x=>x.category))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-  $('giftCategory').innerHTML='<option value="">Todas as categorias</option>'+cats.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  // Complemento de Angelicais conhecidos; não substitui o catálogo completo.
+  const angelicalExtras=[
+    ['710026044','Conjunto Moleque Angelical','Conjuntos'],
+    ['710026045','Conjunto Guria Angelical','Conjuntos'],
+    ['710000840','Conjunto Bermuda Angelical','Conjuntos'],
+    ['710039049','Recompensas de nível: Angelical','Conjuntos'],
+    ['204000103','Calça Angelical Azul','Pernas'],
+    ['204000101','Calça Angelical (F)','Pernas'],
+    ['204037038','Calça Angelical Dourada','Pernas'],
+    ['211034043','Na Régua Angelical','Cabeças'],
+    ['400038179','Pacote Angelical','Caixas'],
+    ['400030194','Pacote Parede de Gel - Angelical','Caixas']
+  ];
+  const knownIds=new Set(giftCatalog.map(x=>x.id));
+  for(const [id,name,type] of angelicalExtras){
+    if(!knownIds.has(id))giftCatalog.push({id,name,type,category:classifyGift(name,type,'Angelical'),collection:'Angelical',rarity:'',image:`https://raw.githubusercontent.com/starexxx/FFItems/main/assets/icons/${id}.png`,altImage:`https://raw.githubusercontent.com/iamaanahmad/FreeFireItems/main/public/assets/${id}.png`});
+  }
+  const types=MAIN_CATEGORIES.filter(cat=>giftCatalog.some(x=>x.category===cat));
+  const collections=[...new Set(giftCatalog.map(x=>x.collection).filter(x=>x&&x!=='Sem coleção'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  $('giftCategory').innerHTML='<option value="">Todas as categorias</option>'+types.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+  $('giftCollection').innerHTML='<option value="">Todas as coleções</option>'+collections.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
   renderGiftList();
 }
 
 $('giftSearch').addEventListener('input',renderGiftList);
 $('giftCategory').addEventListener('change',renderGiftList);
+$('giftCollection').addEventListener('change',renderGiftList);
+$('angelicalBtn').addEventListener('click',()=>{$('giftSearch').value='angelical';$('giftCategory').value='';$('giftCollection').value='';renderGiftList();});
 $('giftList').addEventListener('change',e=>{
   const cb=e.target.closest('input[data-gift-key]');if(!cb)return;
   const item=giftCatalog.find(x=>x.id+'|'+x.name===cb.dataset.giftKey);
